@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta property="og:title" content="30대 건강 핸드북 · 크루 트래커" />
+  <meta property="og:description" content="체중·운동·음주·혈당·연 1회 검진 크루 트래킹 & 30대 식단·운동 핵심 가이드" />
+  <title>30대 건강 핸드북</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css"
+  />
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Top Bar -->
+    <header class="mobile-bar">
+      <button id="menu-toggle" class="icon-btn" type="button" aria-label="목차 열기">목차</button>
+      <a href="#home" class="mobile-bar-title">
+        <span id="mobile-stage-label" class="mobile-stage">30대 건강 핸드북</span>
+        <span id="mobile-topic-label" class="mobile-topic">목차</span>
+      </a>
+      <div class="mobile-bar-right">
+        <button id="mobile-crew-btn" class="icon-btn is-active" type="button">크루</button>
+        <button id="mobile-search-btn" class="icon-btn" type="button" aria-label="검색">검색</button>
+      </div>
+    </header>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Left Navigation Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="영역별 목차">
+      <div class="sidebar-header">
+        <a href="#home" class="brand">
+          <span class="brand-title">30대 건강 핸드북</span>
+          <span class="brand-sub">체중 · 운동 · 혈당 · 크루 기록</span>
+        </a>
+        <div class="sidebar-header-actions">
+          <button id="menu-close" class="icon-btn mobile-only" type="button" aria-label="닫기">닫기</button>
+        </div>
+      </div>
+
+      <div class="search-box">
+        <input
+          id="search-input"
+          type="search"
+          placeholder="검색 (예: 단백질, 혈당, 음주, 근력)"
+          autocomplete="off"
+          aria-label="키워드 검색"
+        />
+        <span class="search-kbd" aria-hidden="true">/</span>
+      </div>
+
+      <div id="search-results" class="search-results" hidden></div>
+
+      <nav id="nav-container" class="nav-container">
+        <button id="crew-nav-btn" type="button" class="crew-nav-btn">
+          <span id="crew-nav-title" class="crew-nav-title">우리 크루 기록</span>
+          <span id="crew-nav-sub" class="crew-nav-sub">잠김 🔒</span>
+        </button>
+
+        <div class="nav-section-label">가이드</div>
+        <div id="section-list" class="stage-list" role="tablist" aria-label="건강 영역"></div>
+
+        <div class="nav-divider"></div>
+
+        <div class="nav-section-row">
+          <span id="active-section-heading" class="nav-section-label">주제</span>
+        </div>
+        <ul id="topic-list" class="topic-list"></ul>
+      </nav>
+    </aside>
+
+    <!-- Main Reading Area -->
+    <main id="main-content" class="main-content" tabindex="-1">
+      <article id="topic-article" class="article"></article>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Data & App Modules -->
+  <script src="data/sec-diet.js?v=1"></script>
+  <script src="data/sec-training.js?v=1"></script>
+  <script src="crew-crypto.js?v=1"></script>
+  <script src="crew-sync.js?v=1"></script>
+  <script src="crew-ai.js?v=1"></script>
+  <script src="crew-ui.js?v=1"></script>
+  <script src="app.js?v=1"></script>
+</body>
+</html>
