@@ -574,6 +574,19 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 .crew-note-actions { display: flex; gap: 10px; }
 .crew-note-body { font-size: 0.92rem; line-height: 1.65; word-break: break-word; }
 
+.qa-question {
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.qa-question:hover { color: var(--accent); }
+.qa-answer-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
 .member-edit-row {
   padding: 10px 12px;
   border: 1px solid var(--border);

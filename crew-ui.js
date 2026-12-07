@@ -24,6 +24,10 @@
     notesQuery: '',
     notesLimit: 8,
     editingNoteId: null,
+    qaQuery: '',
+    qaLimit: 6,
+    editingQaId: null,
+    expandedQaIds: {},
     draftText: '',
     draftSource: 'text',
     recording: false,
@@ -121,7 +125,7 @@
     if (!Array.isArray(data.members) || data.members.length === 0) {
       data.members = [{ id: 'm_1', name: '멤버 1', heightCm: null, startWeightKg: null, targetWeightKg: null, targetStartDate: '', goalNote: '' }];
     }
-    for (const k of ['weightLogs', 'deletedWeightIds', 'workoutLogs', 'deletedWorkoutIds', 'drinkLogs', 'deletedDrinkIds', 'glucoseLogs', 'deletedGlucoseIds', 'checkupLogs', 'deletedCheckupIds', 'notes', 'deletedNoteIds']) {
+    for (const k of ['weightLogs', 'deletedWeightIds', 'workoutLogs', 'deletedWorkoutIds', 'drinkLogs', 'deletedDrinkIds', 'glucoseLogs', 'deletedGlucoseIds', 'checkupLogs', 'deletedCheckupIds', 'notes', 'deletedNoteIds', 'qaLogs', 'deletedQaIds']) {
       if (!Array.isArray(data[k])) data[k] = [];
     }
     if (!data.synthesisByMember || typeof data.synthesisByMember !== 'object') data.synthesisByMember = {};
@@ -314,7 +318,7 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
       if (!crewState.unlocked || !crewState.config.githubToken || !crewState.config.githubRepo) return;
-      if (crewState.saving || crewState.synthesizing || crewState.asking || crewState.recording || crewState.quickForm || crewState.showCheckupForm || crewState.showSettings || crewState.editingNoteId || crewState.draftText.trim() || crewState.askDraft.trim()) return;
+      if (crewState.saving || crewState.synthesizing || crewState.asking || crewState.recording || crewState.quickForm || crewState.showCheckupForm || crewState.showSettings || crewState.editingNoteId || crewState.editingQaId || crewState.draftText.trim() || crewState.askDraft.trim()) return;
       if (Date.now() - crewState.lastAutoSyncAt < 30000) return;
       silentRefreshFromRemote();
     });
@@ -468,7 +472,29 @@
       const res = await window.CrewAI.askCrewQuestion(q, crewState.data, targetId, crewState.config, {
         useSearch: crewState.askUseSearch
       });
-      crewState.askResult = { question: q, targetId, ...res };
+      const d = ensureDataShape(crewState.data);
+      const asker = findMember(d, getMyMemberId(d));
+      const targetMem = targetId === 'all' ? null : findMember(d, targetId);
+      const now = new Date().toISOString();
+      const qaEntry = {
+        id: `qa_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: now,
+        updatedAt: now,
+        askerId: asker ? asker.id : '',
+        askerName: asker ? asker.name : '멤버',
+        targetId,
+        targetLabel: targetId === 'all' ? '크루 전체' : (targetMem ? targetMem.name : '멤버'),
+        question: q,
+        answer: res.text,
+        sources: res.sources || [],
+        modelUsed: res.modelUsed || '',
+        usedSearch: Boolean(res.usedSearch)
+      };
+      d.qaLogs = [qaEntry, ...d.qaLogs];
+      crewState.expandedQaIds[qaEntry.id] = true;
+      crewState.askDraft = '';
+      crewState.askResult = null;
+      await persistData('AI 답변을 크루 Q&A에 공유·저장했습니다');
     } catch (err) {
       crewState.askError = err.message || '답변을 가져오지 못했습니다.';
     } finally {
@@ -1260,19 +1286,29 @@
                 <input id="ck-hba1c" type="number" step="0.1" inputmode="decimal" placeholder="예: 5.5" />
               </div>
               <div class="crew-field" style="margin-bottom:0">
+                <label for="ck-apob">ApoB (핵심 지질)</label>
+                <input id="ck-apob" type="number" step="0.1" inputmode="decimal" placeholder="예: 85" />
+              </div>
+              <div class="crew-field" style="margin-bottom:0">
+                <label for="ck-apoa1">ApoA1 (선택)</label>
+                <input id="ck-apoa1" type="number" step="0.1" inputmode="decimal" placeholder="예: 140" />
+              </div>
+            </div>
+            <div class="crew-grid-3" style="margin-top:8px">
+              <div class="crew-field" style="margin-bottom:0">
                 <label for="ck-ldl">LDL 콜레스테롤</label>
                 <input id="ck-ldl" type="number" step="0.1" inputmode="decimal" placeholder="예: 118" />
+              </div>
+              <div class="crew-field" style="margin-bottom:0">
+                <label for="ck-hdl">HDL (선택)</label>
+                <input id="ck-hdl" type="number" step="0.1" inputmode="decimal" placeholder="예: 58" />
               </div>
               <div class="crew-field" style="margin-bottom:0">
                 <label for="ck-tg">중성지방 (TG)</label>
                 <input id="ck-tg" type="number" step="0.1" inputmode="decimal" placeholder="예: 110" />
               </div>
             </div>
-            <div class="crew-grid-3" style="margin-top:8px">
-              <div class="crew-field" style="margin-bottom:0">
-                <label for="ck-hdl">HDL (선택)</label>
-                <input id="ck-hdl" type="number" step="0.1" inputmode="decimal" placeholder="예: 58" />
-              </div>
+            <div class="crew-grid-2" style="margin-top:8px">
               <div class="crew-field" style="margin-bottom:0">
                 <label for="ck-alt">ALT 간수치 (선택)</label>
                 <input id="ck-alt" type="number" step="0.1" inputmode="decimal" placeholder="예: 24" />
@@ -1312,6 +1348,12 @@
               if (c.weight != null) chips.push(`체중 <strong>${c.weight}kg</strong>${fmtDelta(c.weight, prev && prev.weight, true)}`);
               if (c.glucose != null) chips.push(`공복혈당 <strong>${c.glucose}</strong>${fmtDelta(c.glucose, prev && prev.glucose, true)}`);
               if (c.hba1c != null) chips.push(`HbA1c <strong>${c.hba1c}%</strong>${fmtDelta(c.hba1c, prev && prev.hba1c, true)}`);
+              if (c.apob != null) chips.push(`ApoB <strong>${c.apob}</strong>${fmtDelta(c.apob, prev && prev.apob, true)}`);
+              if (c.apoa1 != null) chips.push(`ApoA1 <strong>${c.apoa1}</strong>${fmtDelta(c.apoa1, prev && prev.apoa1, false)}`);
+              if (c.apob != null && c.apoa1 != null && Number(c.apoa1) > 0) {
+                const ratio = (Number(c.apob) / Number(c.apoa1)).toFixed(2);
+                chips.push(`ApoB/ApoA1 <strong>${ratio}</strong>`);
+              }
               if (c.ldl != null) chips.push(`LDL <strong>${c.ldl}</strong>${fmtDelta(c.ldl, prev && prev.ldl, true)}`);
               if (c.tg != null) chips.push(`중성지방 <strong>${c.tg}</strong>${fmtDelta(c.tg, prev && prev.tg, true)}`);
               if (c.hdl != null) chips.push(`HDL <strong>${c.hdl}</strong>${fmtDelta(c.hdl, prev && prev.hdl, false)}`);
@@ -1349,13 +1391,26 @@
     const visibleNotes = filtered.slice(0, crewState.notesLimit);
     const remainingNotes = Math.max(0, filtered.length - visibleNotes.length);
 
+    // Shared Crew Q&A (ALWAYS shows everyone's questions & answers so the whole crew benefits!)
+    const allQa = d.qaLogs || [];
+    const qaQ = crewState.qaQuery.trim().toLowerCase();
+    const filteredQa = qaQ
+      ? allQa.filter((item) =>
+          (item.question || '').toLowerCase().includes(qaQ) ||
+          (item.answer || '').toLowerCase().includes(qaQ) ||
+          (item.askerName || '').toLowerCase().includes(qaQ)
+        )
+      : allQa;
+    const visibleQa = filteredQa.slice(0, crewState.qaLimit);
+    const remainingQa = Math.max(0, filteredQa.length - visibleQa.length);
+
     return `
       ${renderMemberPills(d, true)}
 
       <!-- Quick Ask AI -->
       <section class="block">
         <div class="sec-head-row">
-          <h2 class="block-heading" style="margin:0;border:none;padding:0">AI 코치에게 물어보기 (${escapeHtml(targetName)})</h2>
+          <h2 class="block-heading" style="margin:0;border:none;padding:0">AI 코치에게 물어보기 (${escapeHtml(targetName)} 데이터 반영)</h2>
           <button type="button" id="crew-run-synthesis" class="action-btn" ${crewState.synthesizing ? 'disabled' : ''}>
             ${crewState.synthesizing ? '정리 중…' : `${escapeHtml(targetMember ? targetMember.name : '내')} 맞춤 요약`}
           </button>
@@ -1367,7 +1422,7 @@
             id="crew-ask-input"
             class="crew-textarea"
             rows="2"
-            placeholder="체중 감량 속도, 혈당 수치, 운동 루틴, 음주 영향, 검진 결과 등 궁금한 점을 물어보세요."
+            placeholder="체중 감량, 혈당, ApoB, 운동 루틴, 음주 영향 등 궁금한 점을 물어보세요. 답변은 아래 크루 공유 Q&A에 자동 저장됩니다."
           >${escapeHtml(crewState.askDraft)}</textarea>
           <div class="crew-ask-bar">
             <div class="crew-ask-left">
@@ -1390,29 +1445,83 @@
               ` : ''}
             </div>
             <button type="button" id="crew-ask-submit" class="crew-primary-btn" ${crewState.asking || crewState.transcribing || crewState.recording ? 'disabled' : ''}>
-              ${crewState.asking ? '답변 찾는 중…' : '물어보기'}
+              ${crewState.asking ? '답변 찾는 중…' : '물어보고 공유'}
             </button>
           </div>
+        </div>
+      </section>
 
-          ${crewState.askResult ? `
-            <div class="crew-ask-answer">
-              <div class="crew-ask-answer-body">${formatAnswerHtml(crewState.askResult.text)}</div>
-              ${crewState.askResult.sources && crewState.askResult.sources.length > 0 ? `
-                <div class="crew-ask-sources">
-                  <span style="font-size:0.76rem;color:var(--ink-muted)">참고:</span>
-                  ${crewState.askResult.sources.map((s) => `<a href="${escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer" class="crew-source-pill">${escapeHtml(s.title)}</a>`).join('')}
+      <!-- Shared Crew Q&A Archive (Visible to all members, editable & deletable) -->
+      <section class="block">
+        <div class="sec-head-row" style="flex-wrap:wrap">
+          <h2 class="block-heading" style="margin:0;border:none;padding:0">크루 공유 Q&amp;A (${allQa.length}건 · 전원 공유)</h2>
+          ${allQa.length > 0 ? `<input id="crew-qa-search" class="crew-mini-search" style="width:190px" type="search" value="${escapeHtml(crewState.qaQuery)}" placeholder="Q&A 검색…" />` : ''}
+        </div>
+        <div class="nav-divider" style="margin:8px 0 12px"></div>
+        ${visibleQa.length === 0 ? `
+          <div class="crew-card">
+            <p class="crew-hint" style="margin:0">${qaQ ? '검색과 일치하는 Q&A가 없습니다.' : '아직 질문 기록이 없습니다. 위에서 AI 코치에게 질문하면 크루 전체에 공유됩니다.'}</p>
+          </div>
+        ` : `
+          <div class="myth-list">
+            ${visibleQa.map((item, idx) => {
+              if (crewState.editingQaId === item.id) {
+                return `
+                  <div class="myth-card">
+                    <div class="crew-field" style="margin-bottom:8px">
+                      <label for="qa-edit-q">질문</label>
+                      <textarea id="qa-edit-q" class="crew-textarea" rows="2">${escapeHtml(item.question)}</textarea>
+                    </div>
+                    <div class="crew-field" style="margin-bottom:8px">
+                      <label for="qa-edit-a">답변 / 메모 수정</label>
+                      <textarea id="qa-edit-a" class="crew-textarea" rows="5">${escapeHtml(item.answer)}</textarea>
+                    </div>
+                    <div class="crew-form-actions">
+                      <button type="button" class="crew-primary-btn" data-save-qa="${escapeHtml(item.id)}">수정 저장</button>
+                      <button type="button" class="action-btn" data-cancel-qa="1">취소</button>
+                    </div>
+                  </div>
+                `;
+              }
+              const isOpen = crewState.expandedQaIds[item.id] !== undefined ? crewState.expandedQaIds[item.id] : idx === 0;
+              return `
+                <div class="myth-card">
+                  <div class="crew-note-head">
+                    <div class="crew-note-meta">
+                      <span>${escapeHtml(formatDateTime(item.createdAt))}</span>
+                      <span class="crew-tag is-weight">${escapeHtml(item.askerName || '멤버')}</span>
+                      ${item.targetLabel && item.targetLabel !== item.askerName ? `<span class="crew-tag">${escapeHtml(item.targetLabel)} 기준</span>` : ''}
+                      ${item.usedSearch ? `<span class="crew-tag is-workout">웹검색</span>` : ''}
+                      ${item.updatedAt && item.updatedAt !== item.createdAt ? `<span>수정됨</span>` : ''}
+                    </div>
+                    <div class="crew-note-actions">
+                      <button type="button" class="crew-text-btn" data-toggle-qa="${escapeHtml(item.id)}">${isOpen ? '접기' : '답변 보기'}</button>
+                      <button type="button" class="crew-text-btn" data-edit-qa="${escapeHtml(item.id)}">수정</button>
+                      <button type="button" class="crew-text-btn crew-text-danger" data-del-log="qa:${escapeHtml(item.id)}">삭제</button>
+                    </div>
+                  </div>
+                  <div class="qa-question" data-toggle-qa="${escapeHtml(item.id)}">Q. ${escapeHtml(item.question)}</div>
+                  ${isOpen ? `
+                    <div class="qa-answer-box">
+                      <div class="crew-ask-answer-body">${formatAnswerHtml(item.answer)}</div>
+                      ${item.sources && item.sources.length > 0 ? `
+                        <div class="crew-ask-sources">
+                          <span style="font-size:0.74rem;color:var(--ink-muted)">참고:</span>
+                          ${item.sources.map((s) => `<a href="${escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer" class="crew-source-pill">${escapeHtml(s.title)}</a>`).join('')}
+                        </div>
+                      ` : ''}
+                    </div>
+                  ` : ''}
                 </div>
-              ` : ''}
-              <div class="crew-ask-foot">
-                <span class="crew-meta-foot">${escapeHtml(crewState.askResult.modelUsed || '')}${crewState.askResult.usedSearch ? ' · 웹 검색 ✓' : ''}</span>
-                <div class="crew-note-actions">
-                  <button type="button" id="crew-ask-save-note" class="crew-text-btn">질문을 메모에 저장</button>
-                  <button type="button" id="crew-ask-clear" class="crew-text-btn">닫기</button>
-                </div>
-              </div>
+              `;
+            }).join('')}
+          </div>
+          ${remainingQa > 0 ? `
+            <div style="margin-top:10px;text-align:center">
+              <button type="button" id="crew-qa-more" class="action-btn">이전 Q&amp;A 더 보기 (${remainingQa}건)</button>
             </div>
           ` : ''}
-        </div>
+        `}
       </section>
 
       <!-- AI Synthesis -->
@@ -1890,6 +1999,8 @@
           weight: parseOptNum('#ck-weight', container),
           glucose: parseOptNum('#ck-glucose', container),
           hba1c: parseOptNum('#ck-hba1c', container),
+          apob: parseOptNum('#ck-apob', container),
+          apoa1: parseOptNum('#ck-apoa1', container),
           ldl: parseOptNum('#ck-ldl', container),
           hdl: parseOptNum('#ck-hdl', container),
           tg: parseOptNum('#ck-tg', container),
@@ -1899,7 +2010,7 @@
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         };
-        if (entry.weight == null && entry.glucose == null && entry.hba1c == null && entry.ldl == null && entry.tg == null && entry.hdl == null && entry.alt == null && entry.ggt == null) {
+        if (entry.weight == null && entry.glucose == null && entry.hba1c == null && entry.apob == null && entry.apoa1 == null && entry.ldl == null && entry.tg == null && entry.hdl == null && entry.alt == null && entry.ggt == null) {
           hooks.showToast('최소 1개 이상의 검진 수치를 입력해 주세요');
           return;
         }
@@ -1921,7 +2032,8 @@
           drink: ['drinkLogs', 'deletedDrinkIds'],
           glucose: ['glucoseLogs', 'deletedGlucoseIds'],
           checkup: ['checkupLogs', 'deletedCheckupIds'],
-          note: ['notes', 'deletedNoteIds']
+          note: ['notes', 'deletedNoteIds'],
+          qa: ['qaLogs', 'deletedQaIds']
         };
         const pair = map[kind];
         if (!pair) return;
@@ -1951,26 +2063,61 @@
     if (askSearchCheck) askSearchCheck.addEventListener('change', (e) => { crewState.askUseSearch = e.target.checked; });
     const askSubmitBtn = container.querySelector('#crew-ask-submit');
     if (askSubmitBtn) askSubmitBtn.addEventListener('click', runAskQuestion);
-    const askClearBtn = container.querySelector('#crew-ask-clear');
-    if (askClearBtn) askClearBtn.addEventListener('click', () => { crewState.askResult = null; crewState.askError = ''; renderView(container); });
-    const askSaveNoteBtn = container.querySelector('#crew-ask-save-note');
-    if (askSaveNoteBtn) {
-      askSaveNoteBtn.addEventListener('click', async () => {
-        if (!crewState.askResult || !crewState.askResult.question) return;
+
+    // Shared Crew Q&A search, expand/collapse, edit, load-more
+    const qaSearch = container.querySelector('#crew-qa-search');
+    if (qaSearch) {
+      qaSearch.addEventListener('input', (e) => {
+        const pos = e.target.selectionStart;
+        crewState.qaQuery = e.target.value;
+        crewState.qaLimit = 6;
+        renderView(container);
+        const re = container.querySelector('#crew-qa-search');
+        if (re) { re.focus(); re.setSelectionRange(pos, pos); }
+      });
+    }
+    container.querySelectorAll('[data-toggle-qa]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const id = el.dataset.toggleQa;
         const d = ensureDataShape(crewState.data);
-        const mid = crewState.askResult.targetId === 'all' ? getMyMemberId(d) : crewState.askResult.targetId;
-        const mem = findMember(d, mid);
-        const now = new Date().toISOString();
-        d.notes = [{
-          id: `n_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          memberId: mid,
-          author: mem ? mem.name : '멤버',
-          source: 'text',
-          text: crewState.askResult.question,
-          createdAt: now,
-          updatedAt: now
-        }, ...d.notes];
-        await persistData('질문을 메모에 저장했습니다');
+        const idx = (d.qaLogs || []).findIndex((x) => x.id === id);
+        const currentlyOpen = crewState.expandedQaIds[id] !== undefined ? crewState.expandedQaIds[id] : idx === 0;
+        crewState.expandedQaIds[id] = !currentlyOpen;
+        renderView(container);
+      });
+    });
+    container.querySelectorAll('[data-edit-qa]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        crewState.editingQaId = btn.dataset.editQa;
+        renderView(container);
+      });
+    });
+    container.querySelectorAll('[data-cancel-qa]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        crewState.editingQaId = null;
+        renderView(container);
+      });
+    });
+    container.querySelectorAll('[data-save-qa]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.saveQa;
+        const qVal = (container.querySelector('#qa-edit-q') || {}).value || '';
+        const aVal = (container.querySelector('#qa-edit-a') || {}).value || '';
+        if (!qVal.trim()) { hooks.showToast('질문 내용이 비어 있습니다'); return; }
+        const d = ensureDataShape(crewState.data);
+        d.qaLogs = d.qaLogs.map((x) =>
+          x.id === id ? { ...x, question: qVal.trim(), answer: aVal.trim(), updatedAt: new Date().toISOString() } : x
+        );
+        crewState.editingQaId = null;
+        crewState.expandedQaIds[id] = true;
+        await persistData('공유 Q&A를 수정했습니다');
+      });
+    });
+    const qaMoreBtn = container.querySelector('#crew-qa-more');
+    if (qaMoreBtn) {
+      qaMoreBtn.addEventListener('click', () => {
+        crewState.qaLimit += 10;
+        renderView(container);
       });
     }
 

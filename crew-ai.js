@@ -155,7 +155,7 @@
 
   async function transcribeAudio(blob, mimeType, cfg) {
     if (!cfg.apiKey) throw new Error('설정에서 AI API 키를 먼저 입력해 주세요.');
-    const glossary = '체중, 체지방, 근육량, 단백질, 공복혈당, 식후혈당, 당화혈색소, HbA1c, 중성지방, LDL, HDL, 간수치, AST, ALT, 감마GTP, 웨이트, 러닝, 유산소, 음주, 금주, 건강검진';
+    const glossary = '체중, 체지방, 근육량, 단백질, 공복혈당, 식후혈당, 당화혈색소, HbA1c, ApoB, ApoA1, Lp(a), 중성지방, LDL, HDL, 간수치, AST, ALT, 감마GTP, 웨이트, 러닝, 유산소, 음주, 금주, 건강검진';
 
     if (cfg.provider === 'openai') {
       const formData = new FormData();
@@ -290,6 +290,11 @@
         if (c.weight != null) pts.push(`체중 ${c.weight}kg`);
         if (c.glucose != null) pts.push(`공복혈당 ${c.glucose}`);
         if (c.hba1c != null) pts.push(`HbA1c ${c.hba1c}%`);
+        if (c.apob != null) pts.push(`ApoB ${c.apob}`);
+        if (c.apoa1 != null) pts.push(`ApoA1 ${c.apoa1}`);
+        if (c.apob != null && c.apoa1 != null && Number(c.apoa1) > 0) {
+          pts.push(`ApoB/ApoA1 ${(Number(c.apob) / Number(c.apoa1)).toFixed(2)}`);
+        }
         if (c.ldl != null) pts.push(`LDL ${c.ldl}`);
         if (c.hdl != null) pts.push(`HDL ${c.hdl}`);
         if (c.tg != null) pts.push(`중성지방 ${c.tg}`);

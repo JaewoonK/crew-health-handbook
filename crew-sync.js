@@ -98,6 +98,8 @@
       deletedCheckupIds: [],
       notes: [],
       deletedNoteIds: [],
+      qaLogs: [],
+      deletedQaIds: [],
       synthesisByMember: {}
     };
   }
@@ -144,6 +146,7 @@
     const delGlucose = unionSet(localData.deletedGlucoseIds, remoteData.deletedGlucoseIds);
     const delCheckup = unionSet(localData.deletedCheckupIds, remoteData.deletedCheckupIds);
     const delNote = unionSet(localData.deletedNoteIds, remoteData.deletedNoteIds);
+    const delQa = unionSet(localData.deletedQaIds, remoteData.deletedQaIds);
 
     const localMemTs = new Date(localData.membersUpdatedAt || localData.updatedAt || 0).getTime();
     const remoteMemTs = new Date(remoteData.membersUpdatedAt || remoteData.updatedAt || 0).getTime();
@@ -190,6 +193,8 @@
       deletedCheckupIds: Array.from(delCheckup),
       notes: mergeTimestampedList(localData.notes, remoteData.notes, delNote, false),
       deletedNoteIds: Array.from(delNote),
+      qaLogs: mergeTimestampedList(localData.qaLogs, remoteData.qaLogs, delQa, false),
+      deletedQaIds: Array.from(delQa),
       synthesisByMember: synMap
     };
   }
